@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import urllib.request
+from urllib.parse import quote, urlsplit
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Tuple
@@ -234,6 +236,53 @@ class AllKeysFailed(RuntimeError):
     """所有 Anysearch key 都失败（含配额耗尽）。"""
 
 
+SEARXNG_DEFAULT_URL = "http://127.0.0.1:8080"
+SEARXNG_DEFAULT_ENGINES = "360search,sogou,mojeek"
+
+
+def _searxng_get(url: str) -> dict:
+    """取本机 SearXNG 的 JSON（只允许回环地址，且强制不走代理）。"""
+    host = urlsplit(url).hostname or ""
+    if host not in {"127.0.0.1", "localhost", "::1"}:
+        raise RuntimeError(f"SearXNG 只接受本机地址，收到 {host}")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    req = urllib.request.Request(url, headers={"Accept": "application/json",
+                                              "User-Agent": http.BROWSER_UA})
+    with opener.open(req, timeout=25) as resp:
+        raw = resp.read(5 * 1024 * 1024)
+    return json.loads(raw.decode("utf-8", "replace"))
+
+
+def searxng_search(query: str, since_text: str = "") -> List[SearchHit]:
+    """本机 SearXNG 兜底搜索（免费、无 key、不限量）。
+
+    NAS 上装了 SearXNG 容器；GitHub 上没有这个服务，连接失败会直接返回空。
+    实测引擎：360search / sogou 中文命中准，mojeek 做补充；google/bing/baidu 常被拦。
+    """
+    base = (os.environ.get("SEARXNG_URL") or SEARXNG_DEFAULT_URL).rstrip("/")
+    engines = (os.environ.get("SEARXNG_ENGINES") or SEARXNG_DEFAULT_ENGINES).strip()
+    url = f"{base}/search?q={quote(query)}&format=json"
+    if engines:
+        url += f"&engines={quote(engines, safe=',')}"
+    data = _searxng_get(url)
+    hits: List[SearchHit] = []
+    for row in (data.get("results") or [])[:8]:
+        title = str(row.get("title") or "").strip()
+        link = str(row.get("url") or "").strip()
+        if not title or not link.startswith("http"):
+            continue
+        # 有些引擎会把原文抓成一坨 "---title: xxx source: yyy"，这类脏标题丢掉
+        dirty = (title.startswith("---")
+                 or re.match(r"^\s*(title|source|url)\s*:", title, re.I)
+                 or chr(10) in title)
+        if dirty:
+            continue
+        hits.append(SearchHit(query=query, engine="searxng", url=link, title=title,
+                              snippet=str(row.get("content") or "")[:300],
+                              published_at=str(row.get("publishedDate") or "")))
+    return hits
+
+
 def _try_keys(attempt, keys):
     """按顺序尝试多把 key：402/配额耗尽自动换下一把，其他错误也依次尝试。
 
@@ -287,19 +336,31 @@ def run_cloud(daily_used: Optional[Dict[str, str]] = None, *, max_queries: int =
             break
         if query in daily_used:
             continue
+        hits
+        notes: List[str] = []
+        # 1) Exa 公共 MCP（免 key，高峰期常 429）
         try:
             hits = exa_search(query, report.since)
         except Exception as exc:  # noqa: BLE001
-            message = f"{query}: {type(exc).__name__} {str(exc)[:120]}"
-            if not keys:
-                report.errors.append(message + " → 未配置 ANYSEARCH_KEYS，无法兜底")
-                continue
+            notes.append(f"Exa {type(exc).__name__}: {str(exc)[:80]}")
+        # 2) 本机 SearXNG（免费不限量；GitHub 上没这服务会自动跳过）
+        if not hits:
+            try:
+                hits = searxng_search(query, report.since)
+                if hits:
+                    notes.append("SearXNG 兜底成功")
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"SearXNG {str(exc)[:80]}")
+        # 3) Anysearch（账号可能随时被停用，放最后）
+        if not hits and keys:
             try:
                 hits, _used = _try_keys(lambda k: anysearch_search(query, k, report.since), keys)
-                report.errors.append(message + " → Anysearch 兜底成功")
-            except Exception as exc2:  # noqa: BLE001
-                report.errors.append(message + f" → Anysearch 也失败: {str(exc2)[:120]}")
-                continue
+                if hits:
+                    notes.append("Anysearch 兜底成功")
+            except Exception as exc:  # noqa: BLE001
+                notes.append(f"Anysearch {str(exc)[:80]}")
+        if not hits and notes:
+            report.errors.append(f"{query}: " + " → ".join(notes))
         if not hits:
             continue
         report.hits.extend(hits)
