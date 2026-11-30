@@ -338,7 +338,7 @@ def run_cloud(daily_used: Optional[Dict[str, str]] = None, *, max_queries: int =
             break
         if query in daily_used:
             continue
-        hits
+        hits: List[SearchHit] = []
         notes: List[str] = []
         # 1) Exa 公共 MCP（免 key，高峰期常 429）
         try:
