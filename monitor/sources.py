@@ -65,7 +65,7 @@ FEEDS: List[FeedSource] = [
                "rss", "2026-10-11", 168, "监管一手源；可仅凭来源有限提权",
                {"User-Agent": "bianquan-xinwen/1.0 (https://github.com/sx-002/bianquan-xinwen)"}),
     FeedSource("cftc_general", "CFTC 综合", "https://www.cftc.gov/RSS/RSSGP/rssgp.xml",
-               "rss", "2026-10-11", 168, "监管一手源；可仅凭来源有限提权"),
+               "rss", "2026-10-11", 336, "监管一手源；发文频率约一周多，14 天才算陈旧"),
     FeedSource("cftc_enforcement", "CFTC 执法", "https://www.cftc.gov/RSS/RSSENF/rssenf.xml",
                "rss", "2026-10-11", 720, "真监管动作，信号强；发文频率低，30 天才算陈旧"),
     FeedSource("ethereum_foundation", "以太坊基金会", "https://blog.ethereum.org/feed.xml",
