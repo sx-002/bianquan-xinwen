@@ -111,7 +111,11 @@ FEEDS: List[FeedSource] = [
 
 SOURCE_BY_NAME = {src.name: src for src in FEEDS}
 # 本机可读但 GitHub 出口固定 403 的源：按预期不可直读，不触发暂停推送/健康告警。
-KNOWN_BLOCKED = set()
+KNOWN_BLOCKED = {
+    # 区块客 RSS 被 Cloudflare 挡：仓内 UA 请求 403，浏览器 UA 只返回验证页。
+    # 标 expected 后不暂停推送、不算真故障，但源状态仍记录 blocked。
+    "blockcast",
+}
 OFFICIAL_PROMOTABLE = {"sec_official", "cftc_general", "cftc_enforcement"}
 RESEARCH_SOURCES = {"trailofbits"}
 
