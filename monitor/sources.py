@@ -72,10 +72,9 @@ FEEDS: List[FeedSource] = [
                "rss", "2026-10-11", 720, "ETH 官方，发文频率低"),
     FeedSource("trailofbits", "Trail of Bits", "https://blog.trailofbits.com/feed/",
                "rss", "2026-10-11", 720, "安全研究；critical 必须标题命中"),
-    # 2026-12-11：裸地址被 Cloudflare 按 IP 限流（单次请求就 429，返回 HTML 错误页）；
-    # 带 ?outputType=xml 实测 200 且是真 RSS，重试救不了限流，只能换 URL。
-    FeedSource("coindesk", "CoinDesk",
-               "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+    # 2026-12-11：coindesk 官方两个 RSS 地址都被 Cloudflare 按出口 IP 硬限流（单次就 429，
+    # ?outputType=xml 也一样），重试救不了。改用官方 FeedBurner 镜像，实测 200 且条目新鲜。
+    FeedSource("coindesk", "CoinDesk", "https://feeds.feedburner.com/CoinDesk",
                "rss", "2026-12-11", 72),
     FeedSource("theblock", "The Block", "https://www.theblock.co/rss.xml",
                "rss", "2026-10-11", 72),
