@@ -175,6 +175,7 @@ def fetch(
     opener = urllib.request.build_opener(_SafeRedirect(), _proxy_handler())
     last: Optional[Exception] = None
     last_status = 0
+    retried_429 = 0
     for attempt in range(retries + 1):
         try:
             req = urllib.request.Request(url, data=body, headers=request_headers, method=method)
@@ -198,11 +199,27 @@ def fetch(
                 return FetchResult(url, data, last_status, duration_ms=int((time.time() - started) * 1000))
         except FetchFailure as exc:
             last = exc
-            if exc.error_type in ("blocked", "missing", "login_wall", "too_large", "config_error", "dns_error"):
+            # 2026-12-11：空响应（"响应体为空"）多为瞬时限流，重试一次通常恢复；
+            # 之前归在 missing 里直接 break，等于把偶发故障打成源失效。
+            if exc.error_type in ("blocked", "login_wall", "too_large", "config_error", "dns_error"):
                 break
+            if exc.error_type == "missing" and "响应体为空" not in str(exc):
+                break  # 真 404/410 缺失不重试
         except urllib.error.HTTPError as exc:
             last = exc
             last_status = int(exc.code)
+            if last_status == 429 and retried_429 < 2:
+                # 2026-12-11：coindesk 等源被限流时原来直接判失败，
+                # 现在按 Retry-After 或退避等一会儿再试，最多两次。
+                retried_429 += 1
+                wait = 0.0
+                try:
+                    raw = (exc.headers.get("Retry-After") or "").strip() if exc.headers else ""
+                    wait = float(raw) if raw else 0.0
+                except (TypeError, ValueError):
+                    wait = 0.0
+                time.sleep(min(max(wait, 2.0), 15.0))
+                continue
             if last_status in (400, 401, 403, 404, 405, 407, 410, 429):
                 break
         except Exception as exc:  # noqa: BLE001 网络异常种类多，统一按可重试处理
