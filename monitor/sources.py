@@ -72,8 +72,11 @@ FEEDS: List[FeedSource] = [
                "rss", "2026-10-11", 720, "ETH 官方，发文频率低"),
     FeedSource("trailofbits", "Trail of Bits", "https://blog.trailofbits.com/feed/",
                "rss", "2026-10-11", 720, "安全研究；critical 必须标题命中"),
-    FeedSource("coindesk", "CoinDesk", "https://www.coindesk.com/arc/outboundfeeds/rss/",
-               "rss", "2026-10-11", 72),
+    # 2026-12-11：裸地址被 Cloudflare 按 IP 限流（单次请求就 429，返回 HTML 错误页）；
+    # 带 ?outputType=xml 实测 200 且是真 RSS，重试救不了限流，只能换 URL。
+    FeedSource("coindesk", "CoinDesk",
+               "https://www.coindesk.com/arc/outboundfeeds/rss/?outputType=xml",
+               "rss", "2026-12-11", 72),
     FeedSource("theblock", "The Block", "https://www.theblock.co/rss.xml",
                "rss", "2026-10-11", 72),
     FeedSource("cointelegraph", "Cointelegraph", "https://cointelegraph.com/rss",
@@ -92,8 +95,9 @@ FEEDS: List[FeedSource] = [
                "rss", "2026-11-18", 72, "海外繁体中文，不转简体"),
     FeedSource("zombit", "桑币网 Zombit", "https://zombit.info/feed/",
                "rss", "2026-11-18", 72, "海外繁体中文，不转简体"),
-    FeedSource("foresight", "Foresight News", "https://rsshub.rssforever.com/foresightnews",
-               "rss", "2026-11-18", 72, "RSSHub 路由，繁体中文快讯，不转简体"),
+    # 2026-12-11：rssforever 实例连 TLS 握手都完不成（000），rss.injahow.cn 实测 200/20 条。
+    FeedSource("foresight", "Foresight News", "https://rss.injahow.cn/foresightnews",
+               "rss", "2026-12-11", 72, "RSSHub 路由（rss.injahow.cn 实例），繁体中文快讯，不转简体"),
     FeedSource("eqn_main", "方程式新闻 main", "https://api.eqn.news/public/rss?ch=main&lang=zh",
                "rss", "2026-11-17", 72, "只接 main（监管/被黑/裁决）；其他频道是行情公告，不接"),
     FeedSource("ns3_ranking", "ns3 重要榜", "https://api.ns3.ai/feed/news-ranking",
